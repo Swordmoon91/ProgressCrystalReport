@@ -16,41 +16,31 @@ namespace ProgressCrystalReport.Services
         /// </summary>
         public ExportFormatType DetermineExportFormat(string outputPath)
         {
-            string extension = Path.GetExtension(outputPath).ToLower();
+            var extension = Path.GetExtension(outputPath).ToLower();
             LogHelper.LogDebug($"Determinazione formato dal file: {outputPath}, estensione: {extension}");
 
-            ExportFormatType formatType;
-            switch (extension)
+            var formatType = extension switch
             {
-                case ".pdf":
-                    formatType = ExportFormatType.PortableDocFormat;
-                    break;
-                case ".doc":
-                case ".docx":
-                    formatType = ExportFormatType.WordForWindows;
-                    break;
-                case ".xls":
-                case ".xlsx":
-                    formatType = ExportFormatType.Excel;
-                    break;
-                case ".rtf":
-                    formatType = ExportFormatType.RichText;
-                    break;
-                case ".html":
-                case ".htm":
-                    formatType = ExportFormatType.HTML40;
-                    break;
-                case ".csv":
-                    formatType = ExportFormatType.CharacterSeparatedValues;
-                    break;
-                default:
-                    LogHelper.LogWarning($"Estensione non riconosciuta: {extension}. Utilizzo formato PDF predefinito.");
-                    formatType = ExportFormatType.PortableDocFormat;
-                    break;
-            }
+                ".pdf" => ExportFormatType.PortableDocFormat,
+                ".doc" or ".docx" => ExportFormatType.WordForWindows,
+                ".xls" or ".xlsx" => ExportFormatType.Excel,
+                ".rtf" => ExportFormatType.RichText,
+                ".html" or ".htm" => ExportFormatType.HTML40,
+                ".csv" => ExportFormatType.CharacterSeparatedValues,
+                _ => GetDefaultFormat(extension)
+            };
 
             LogHelper.LogInfo($"Formato di esportazione selezionato: {formatType}");
             return formatType;
+        }
+
+        /// <summary>
+        /// Ottiene il formato predefinito quando l'estensione non è riconosciuta
+        /// </summary>
+        private static ExportFormatType GetDefaultFormat(string extension)
+        {
+            LogHelper.LogWarning($"Estensione non riconosciuta: {extension}. Utilizzo formato PDF predefinito.");
+            return ExportFormatType.PortableDocFormat;
         }
 
         /// <summary>
@@ -63,13 +53,12 @@ namespace ProgressCrystalReport.Services
                 LogHelper.LogInfo($"Inizio esportazione in formato {formatType} su {outputPath}");
 
                 // Configura le opzioni di esportazione
-                ExportOptions exportOptions = reportDocument.ExportOptions;
+                var exportOptions = reportDocument.ExportOptions;
                 exportOptions.ExportFormatType = formatType;
-
-                // Configura la destinazione
-                DiskFileDestinationOptions diskOptions = new DiskFileDestinationOptions();
-                diskOptions.DiskFileName = outputPath;
-                exportOptions.DestinationOptions = diskOptions;
+                exportOptions.DestinationOptions = new DiskFileDestinationOptions
+                {
+                    DiskFileName = outputPath
+                };
 
                 // Esporta il report
                 LogHelper.LogDebug("Esecuzione export...");

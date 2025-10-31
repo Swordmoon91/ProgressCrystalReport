@@ -1,6 +1,5 @@
 ﻿using System;
 using CrystalDecisions.Shared;
-using System.Globalization;
 
 namespace ProgressCrystalReport.Utils
 {
@@ -12,28 +11,17 @@ namespace ProgressCrystalReport.Utils
         /// <summary>
         /// Restituisce il nome leggibile del tipo di parametro
         /// </summary>
-        public static string GetParameterTypeName(ParameterValueKind valueKind)
+        public static string GetParameterTypeName(ParameterValueKind valueKind) => valueKind switch
         {
-            switch (valueKind)
-            {
-                case ParameterValueKind.BooleanParameter:
-                    return "Boolean";
-                case ParameterValueKind.CurrencyParameter:
-                    return "Currency";
-                case ParameterValueKind.DateParameter:
-                    return "Date";
-                case ParameterValueKind.DateTimeParameter:
-                    return "DateTime";
-                case ParameterValueKind.NumberParameter:
-                    return "Number";
-                case ParameterValueKind.StringParameter:
-                    return "String";
-                case ParameterValueKind.TimeParameter:
-                    return "Time";
-                default:
-                    return valueKind.ToString();
-            }
-        }
+            ParameterValueKind.BooleanParameter => "Boolean",
+            ParameterValueKind.CurrencyParameter => "Currency",
+            ParameterValueKind.DateParameter => "Date",
+            ParameterValueKind.DateTimeParameter => "DateTime",
+            ParameterValueKind.NumberParameter => "Number",
+            ParameterValueKind.StringParameter => "String",
+            ParameterValueKind.TimeParameter => "Time",
+            _ => valueKind.ToString()
+        };
 
         /// <summary>
         /// Converte una stringa nel tipo appropriato per un parametro Crystal Reports
@@ -42,69 +30,39 @@ namespace ProgressCrystalReport.Utils
         {
             if (string.IsNullOrEmpty(value))
             {
-                // Per i parametri vuoti, usa DBNull per i tipi non stringa
-                if (parameterType != ParameterValueKind.StringParameter)
-                {
-                    return DBNull.Value;
-                }
-                return string.Empty;
+                return parameterType == ParameterValueKind.StringParameter ? string.Empty : DBNull.Value;
             }
 
             try
             {
-                switch (parameterType)
+                return parameterType switch
                 {
-                    case ParameterValueKind.BooleanParameter:
-                        if (bool.TryParse(value, out bool boolResult))
-                            return boolResult;
-                        // Controlla anche per 0/1, SI/NO, etc.
-                        if (value.Trim().ToUpper() == "SI" || value.Trim().ToUpper() == "S" ||
-                            value.Trim() == "1" || value.Trim().ToUpper() == "TRUE" ||
-                            value.Trim().ToUpper() == "T" || value.Trim().ToUpper() == "Y" ||
-                            value.Trim().ToUpper() == "YES")
-                            return true;
-                        if (value.Trim().ToUpper() == "NO" || value.Trim().ToUpper() == "N" ||
-                            value.Trim() == "0" || value.Trim().ToUpper() == "FALSE" ||
-                            value.Trim().ToUpper() == "F")
-                            return false;
-                        return false; // Default
-
-                    case ParameterValueKind.NumberParameter:
-                        if (double.TryParse(value, out double doubleResult))
-                            return doubleResult;
-                        return 0;
-
-                    case ParameterValueKind.CurrencyParameter:
-                        if (decimal.TryParse(value, out decimal decimalResult))
-                            return decimalResult;
-                        return 0m;
-
-                    case ParameterValueKind.DateParameter:
-                        if (DateTime.TryParse(value, out DateTime dateResult))
-                            return dateResult.Date;
-                        return DBNull.Value;
-
-                    case ParameterValueKind.DateTimeParameter:
-                        if (DateTime.TryParse(value, out DateTime dateTimeResult))
-                            return dateTimeResult;
-                        return DBNull.Value;
-
-                    case ParameterValueKind.TimeParameter:
-                        if (DateTime.TryParse(value, out DateTime timeResult))
-                            return timeResult.TimeOfDay;
-                        return DBNull.Value;
-
-                    case ParameterValueKind.StringParameter:
-                    default:
-                        return value;
-                }
+                    ParameterValueKind.BooleanParameter => ConvertToBoolean(value),
+                    ParameterValueKind.NumberParameter => double.TryParse(value, out var doubleResult) ? doubleResult : 0,
+                    ParameterValueKind.CurrencyParameter => decimal.TryParse(value, out var decimalResult) ? decimalResult : 0m,
+                    ParameterValueKind.DateParameter => DateTime.TryParse(value, out var dateResult) ? dateResult.Date : DBNull.Value,
+                    ParameterValueKind.DateTimeParameter => DateTime.TryParse(value, out var dateTimeResult) ? dateTimeResult : DBNull.Value,
+                    ParameterValueKind.TimeParameter => DateTime.TryParse(value, out var timeResult) ? timeResult.TimeOfDay : DBNull.Value,
+                    _ => value
+                };
             }
             catch (Exception ex)
             {
                 LogHelper.LogWarning($"Errore durante la conversione del valore '{value}' al tipo {parameterType}: {ex.Message}");
-                // In caso di errore di conversione, torna alla stringa originale
                 return value;
             }
+        }
+
+        /// <summary>
+        /// Converte una stringa a booleano supportando vari formati
+        /// </summary>
+        private static bool ConvertToBoolean(string value)
+        {
+            if (bool.TryParse(value, out var result))
+                return result;
+
+            var upperValue = value.Trim().ToUpperInvariant();
+            return upperValue is "SI" or "S" or "1" or "TRUE" or "T" or "Y" or "YES";
         }
     }
 }

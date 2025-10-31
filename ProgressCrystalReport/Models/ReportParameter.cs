@@ -7,12 +7,12 @@ namespace ProgressCrystalReport.Models
     /// </summary>
     public class ReportParameter
     {
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
         public ParameterValueKind Type { get; set; }
         public bool IsRequired { get; set; }
         public bool IsMultiValue { get; set; }
-        public string Description { get; set; }
-        public string DefaultValue { get; set; }
-        public object Value { get; set; }
+        public string Description { get; set; } = string.Empty;
+        public string DefaultValue { get; set; } = string.Empty;
+        public object? Value { get; set; }
     }
 }

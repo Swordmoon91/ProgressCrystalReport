@@ -19,16 +19,16 @@ namespace ProgressCrystalReport.Services
         {
             LogHelper.LogDebug($"Parsing di {args.Length} parametri");
 
-            Dictionary<string, string> parsedParams = ParseParametri(args);
-            ApplicationParameters appParams = new ();
+            var (parsedParams, reportParams) = ParseParametri(args);
+            ApplicationParameters appParams = new();
 
             // Verifica presenza dei parametri obbligatori o recupero dei valori di default
             ResolveReportPath(parsedParams, appParams);
             ResolveOdbcDsn(parsedParams, appParams);
 
             // Parametri opzionali
-            appParams.Username = parsedParams.ContainsKey("-u") ? parsedParams["-u"] : "";
-            appParams.Password = parsedParams.ContainsKey("-p") ? parsedParams["-p"] : "";
+            appParams.Username = parsedParams.GetValueOrDefault("-u", string.Empty);
+            appParams.Password = parsedParams.GetValueOrDefault("-p", string.Empty);
 
             // Output path
             ResolveOutputPath(parsedParams, appParams);
@@ -39,6 +39,9 @@ namespace ProgressCrystalReport.Services
                 appParams.ParameterFilePath = parsedParams["-f"];
                 // I parametri effettivi verranno caricati successivamente
             }
+
+            // Aggiungi i parametri del report parsati da -P:nome
+            appParams.ReportParameters.AddRange(reportParams.Values);
 
             return appParams;
         }
@@ -68,16 +71,34 @@ namespace ProgressCrystalReport.Services
         /// <summary>
         /// Parsing dei parametri della riga di comando
         /// </summary>
-        private Dictionary<string, string> ParseParametri(string[] args)
+        private (Dictionary<string, string> StandardParams, Dictionary<string, string> ReportParams) ParseParametri(string[] args)
         {
             Dictionary<string, string> parametri = [];
+            Dictionary<string, string> reportParams = [];
 
             for (int i = 0; i < args.Length; i++)
             {
-                if (args[i].StartsWith("-"))
+                if (args[i].StartsWith("-P:", StringComparison.OrdinalIgnoreCase))
                 {
+                    // Parametro del report (es. -P:CustomerID 12345)
+                    string paramName = args[i][3..]; // Rimuove "-P:"
+                    string paramValue = string.Empty;
+
+                    // Controlla se c'è un valore dopo il parametro
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-"))
+                    {
+                        paramValue = args[i + 1];
+                        i++; // Avanza all'argomento successivo
+                    }
+
+                    reportParams[paramName] = paramValue;
+                    LogHelper.LogDebug($"Parametro report trovato: {paramName}={paramValue}");
+                }
+                else if (args[i].StartsWith("-"))
+                {
+                    // Parametro standard
                     string chiave = args[i];
-                    string valore = "";
+                    string valore = string.Empty;
 
                     // Controlla se c'è un valore dopo la chiave
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-"))
@@ -91,7 +112,7 @@ namespace ProgressCrystalReport.Services
                 }
             }
 
-            return parametri;
+            return (parametri, reportParams);
         }
 
         /// <summary>
@@ -99,25 +120,7 @@ namespace ProgressCrystalReport.Services
         /// </summary>
         private void ResolveReportPath(Dictionary<string, string> parsedParams, ApplicationParameters appParams)
         {
-            if (parsedParams.ContainsKey("-r"))
-            {
-                appParams.ReportPath = parsedParams["-r"];
-            }
-            else
-            {
-                // Cerca il valore di default nel config
-                string defaultReportPath = ConfigurationManager.AppSettings["DefaultReportPath"];
-                if (!string.IsNullOrEmpty(defaultReportPath))
-                {
-                    LogHelper.LogInfo($"Nessun parametro -r specificato, utilizzo valore predefinito: {defaultReportPath}");
-                    appParams.ReportPath = defaultReportPath;
-                }
-                else
-                {
-                    LogHelper.LogError("Parametro obbligatorio -r mancante e nessun valore predefinito");
-                    Console.WriteLine("ERRORE: Il parametro -r (report) è obbligatorio.");
-                }
-            }
+            appParams.ReportPath = ResolveParameter(parsedParams, "-r", "DefaultReportPath", true, "report");
         }
 
         /// <summary>
@@ -125,25 +128,7 @@ namespace ProgressCrystalReport.Services
         /// </summary>
         private void ResolveOdbcDsn(Dictionary<string, string> parsedParams, ApplicationParameters appParams)
         {
-            if (parsedParams.ContainsKey("-d"))
-            {
-                appParams.OdbcDsn = parsedParams["-d"];
-            }
-            else
-            {
-                // Cerca il valore di default nel config
-                string defaultOdbcDsn = ConfigurationManager.AppSettings["DefaultOdbcDsn"];
-                if (!string.IsNullOrEmpty(defaultOdbcDsn))
-                {
-                    LogHelper.LogInfo($"Nessun parametro -d specificato, utilizzo valore predefinito: {defaultOdbcDsn}");
-                    appParams.OdbcDsn = defaultOdbcDsn;
-                }
-                else
-                {
-                    LogHelper.LogError("Parametro obbligatorio -d mancante e nessun valore predefinito");
-                    Console.WriteLine("ERRORE: Il parametro -d (DSN) è obbligatorio.");
-                }
-            }
+            appParams.OdbcDsn = ResolveParameter(parsedParams, "-d", "DefaultOdbcDsn", true, "DSN");
         }
 
         /// <summary>
@@ -151,20 +136,35 @@ namespace ProgressCrystalReport.Services
         /// </summary>
         private void ResolveOutputPath(Dictionary<string, string> parsedParams, ApplicationParameters appParams)
         {
-            if (parsedParams.ContainsKey("-o"))
+            appParams.OutputPath = ResolveParameter(parsedParams, "-o", "DefaultOutputPath", false, "output");
+        }
+
+        /// <summary>
+        /// Risolve un parametro dalla riga di comando o dal config
+        /// </summary>
+        private static string ResolveParameter(Dictionary<string, string> parsedParams, string paramKey,
+            string configKey, bool isRequired, string paramName)
+        {
+            if (parsedParams.TryGetValue(paramKey, out var value))
             {
-                appParams.OutputPath = parsedParams["-o"];
+                return value;
             }
-            else
+
+            // Cerca il valore di default nel config
+            var defaultValue = ConfigurationManager.AppSettings[configKey];
+            if (!string.IsNullOrEmpty(defaultValue))
             {
-                // Cerca il valore di default nel config
-                string defaultOutputPath = ConfigurationManager.AppSettings["DefaultOutputPath"];
-                if (!string.IsNullOrEmpty(defaultOutputPath))
-                {
-                    LogHelper.LogInfo($"Nessun parametro -o specificato, utilizzo valore predefinito: {defaultOutputPath}");
-                    appParams.OutputPath = defaultOutputPath;
-                }
+                LogHelper.LogInfo($"Nessun parametro {paramKey} specificato, utilizzo valore predefinito: {defaultValue}");
+                return defaultValue;
             }
+
+            if (isRequired)
+            {
+                LogHelper.LogError($"Parametro obbligatorio {paramKey} mancante e nessun valore predefinito");
+                Console.WriteLine($"ERRORE: Il parametro {paramKey} ({paramName}) è obbligatorio.");
+            }
+
+            return string.Empty;
         }
     }
 }

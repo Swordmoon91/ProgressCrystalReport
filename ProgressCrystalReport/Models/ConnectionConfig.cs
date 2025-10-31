@@ -6,9 +6,9 @@ namespace ProgressCrystalReport.Models
     /// </summary>
     public class ConnectionConfig
     {
-        public string ServerName { get; set; }
-        public string DatabaseName { get; set; }
-        public string UserID { get; set; }
-        public string Password { get; set; }
+        public string ServerName { get; set; } = string.Empty;
+        public string DatabaseName { get; set; } = string.Empty;
+        public string UserID { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
     }
 }

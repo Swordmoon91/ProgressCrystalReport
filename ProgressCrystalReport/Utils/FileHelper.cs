@@ -1,7 +1,7 @@
 ﻿using System;
 using System.IO;
-using ProgressCrystalReport.Models;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ProgressCrystalReport.Utils
 {
@@ -10,25 +10,23 @@ namespace ProgressCrystalReport.Utils
     /// </summary>
     public static class FileHelper
     {
+        private const char ParameterSeparator = (char)1;
+
         /// <summary>
         /// Verifica che il file esista
         /// </summary>
-        public static bool FileExists(string path)
-        {
-            return File.Exists(path);
-        }
+        public static bool FileExists(string path) => File.Exists(path);
 
         /// <summary>
         /// Crea la directory se non esiste
         /// </summary>
         public static void EnsureDirectoryExists(string path)
         {
-            string directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-            {
-                LogHelper.LogDebug($"Creazione directory: {directory}");
-                Directory.CreateDirectory(directory);
-            }
+            var directory = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(directory) || Directory.Exists(directory)) return;
+
+            LogHelper.LogDebug($"Creazione directory: {directory}");
+            Directory.CreateDirectory(directory);
         }
 
         /// <summary>
@@ -36,45 +34,34 @@ namespace ProgressCrystalReport.Utils
         /// </summary>
         public static List<string> ReadParametersFromFile(string paramFilePath)
         {
-            List<string> parameters = new List<string>();
-
             try
             {
-                if (FileExists(paramFilePath))
+                if (!FileExists(paramFilePath))
                 {
-                    string fileContent = File.ReadAllText(paramFilePath);
-                    char[] separator = new char[] { (char)1 };
-                    string[] fileParams = fileContent.Split(separator, StringSplitOptions.RemoveEmptyEntries);
-
-                    LogHelper.LogDebug($"Trovati {fileParams.Length} parametri nel file");
-
-                    foreach (string paramValue in fileParams)
-                    {
-                        parameters.Add(paramValue);
-                    }
+                    LogHelper.LogAndDisplay($"ERRORE: Il file dei parametri '{paramFilePath}' non esiste.", LogLevel.Error);
+                    return [];
                 }
-                else
-                {
-                    LogHelper.LogError($"File dei parametri non trovato: {paramFilePath}");
-                    Console.WriteLine($"ERRORE: Il file dei parametri '{paramFilePath}' non esiste.");
-                }
+
+                var fileContent = File.ReadAllText(paramFilePath);
+                var parameters = fileContent
+                    .Split(ParameterSeparator, StringSplitOptions.RemoveEmptyEntries)
+                    .ToList();
+
+                LogHelper.LogDebug($"Trovati {parameters.Count} parametri nel file");
+                return parameters;
             }
             catch (Exception ex)
             {
                 LogHelper.LogError($"Errore durante la lettura del file dei parametri: {ex.Message}", ex);
                 Console.WriteLine($"ERRORE: Impossibile leggere il file dei parametri: {ex.Message}");
+                return [];
             }
-
-            return parameters;
         }
 
         /// <summary>
         /// Genera un nome file di default per l'output
         /// </summary>
-        public static string GenerateDefaultOutputPath(string extension = "pdf")
-        {
-            return Path.Combine(Environment.CurrentDirectory,
-                $"Report_{DateTime.Now:yyyyMMdd_HHmmss}.{extension}");
-        }
+        public static string GenerateDefaultOutputPath(string extension = "pdf") =>
+            Path.Combine(Environment.CurrentDirectory, $"Report_{DateTime.Now:yyyyMMdd_HHmmss}.{extension}");
     }
 }
