@@ -30,14 +30,12 @@ namespace ProgressCrystalReport.Services
         public void SetReportParameters(ReportDocument reportDocument, ApplicationParameters appParams)
         {
             // Ottieni i parametri richiesti dal report
-            ParameterFieldDefinitions paramFields = reportDocument.DataDefinition.ParameterFields;
-            int requiredParamsCount = paramFields.Count;
+            var paramFields = reportDocument.DataDefinition.ParameterFields;
 
-            LogHelper.LogInfo($"Numero Parametri richiesti: {requiredParamsCount}");
-            Console.WriteLine($"Numero Parametri richiesti: {requiredParamsCount}");
+            LogHelper.LogAndDisplay($"Numero Parametri richiesti: {paramFields.Count}");
 
             // Estrai informazioni sui parametri
-            List<ReportParameter> parameters = GetReportParameters(paramFields);
+            var parameters = GetReportParameters(paramFields);
 
             // Mostra informazioni sui parametri
             DisplayParameterInfo(parameters);
@@ -119,104 +117,106 @@ namespace ProgressCrystalReport.Services
         /// <summary>
         /// Verifica se mancano parametri o ce ne sono troppi
         /// </summary>
-        private void CheckParameterCount(List<string> reportParams, List<ReportParameter> parameters)
+        private static void CheckParameterCount(List<string> reportParams, List<ReportParameter> parameters)
         {
-            int requiredParamsCount = parameters.Count;
+            var requiredCount = parameters.Count;
 
-            if (reportParams.Count < requiredParamsCount)
+            if (reportParams.Count < requiredCount)
             {
-                int missingParams = requiredParamsCount - reportParams.Count;
-                LogHelper.LogWarning($"Mancano {missingParams} parametri, verranno aggiunte stringhe vuote");
-                Console.WriteLine($"ATTENZIONE: Mancano {missingParams} parametri, verranno aggiunte stringhe vuote");
+                var missingCount = requiredCount - reportParams.Count;
+                LogHelper.LogAndDisplay($"ATTENZIONE: Mancano {missingCount} parametri, verranno aggiunte stringhe vuote", LogLevel.Warning);
 
-                // Mostra quali parametri mancano
-                for (int i = reportParams.Count; i < requiredParamsCount; i++)
+                // Mostra quali parametri mancano e aggiungi stringhe vuote
+                for (var i = reportParams.Count; i < requiredCount; i++)
                 {
-                    if (i < parameters.Count)
-                    {
-                        LogHelper.LogWarning($"Parametro mancante n. {i + 1}: {parameters[i].Name}");
-                        Console.WriteLine($"  Parametro mancante n. {i + 1}: {parameters[i].Name}");
-                    }
-                    else
-                    {
-                        LogHelper.LogWarning($"Parametro mancante n. {i + 1}");
-                        Console.WriteLine($"  Parametro mancante n. {i + 1}");
-                    }
-
-                    // Aggiungi stringa vuota
+                    var paramName = i < parameters.Count ? parameters[i].Name : $"Parametro {i + 1}";
+                    Console.WriteLine($"  Parametro mancante n. {i + 1}: {paramName}");
+                    LogHelper.LogWarning($"Parametro mancante n. {i + 1}: {paramName}");
                     reportParams.Add(null);
                 }
             }
-            else if (reportParams.Count > requiredParamsCount)
+            else if (reportParams.Count > requiredCount)
             {
-                LogHelper.LogWarning($"Sono stati forniti {reportParams.Count} parametri ma il report ne richiede solo {requiredParamsCount}. I parametri extra verranno ignorati.");
-                Console.WriteLine($"ATTENZIONE: Sono stati forniti {reportParams.Count} parametri ma il report ne richiede solo {requiredParamsCount}. I parametri extra verranno ignorati.");
+                LogHelper.LogAndDisplay(
+                    $"ATTENZIONE: Sono stati forniti {reportParams.Count} parametri ma il report ne richiede solo {requiredCount}. I parametri extra verranno ignorati.",
+                    LogLevel.Warning);
             }
         }
 
         /// <summary>
         /// Imposta i parametri sul report
         /// </summary>
-        private void SetParameters(ReportDocument reportDocument, List<ReportParameter> parameters, List<string> reportParams)
+        private static void SetParameters(ReportDocument reportDocument, List<ReportParameter> parameters, List<string> reportParams)
         {
-            int requiredParamsCount = parameters.Count;
+            if (reportParams.Count == 0) return;
 
-            if (reportParams.Count > 0)
+            var paramCount = Math.Min(reportParams.Count, parameters.Count);
+            LogHelper.LogAndDisplay($"Impostazione parametri del report:");
+
+            for (var i = 0; i < paramCount; i++)
             {
-                LogHelper.LogInfo($"Impostazione di {Math.Min(reportParams.Count, requiredParamsCount)} parametri del report");
-                Console.WriteLine("Impostazione parametri del report:");
+                var param = parameters[i];
+                var paramValue = reportParams[i];
 
-                for (int i = 0; i < Math.Min(reportParams.Count, requiredParamsCount); i++)
-                {
-                    string paramName = (i < parameters.Count) ? parameters[i].Name : $"Parametro {i + 1}";
-                    string paramValue = reportParams[i];
+                Console.WriteLine($"  Parametro {i + 1} ({param.Name}): {paramValue}");
+                LogHelper.LogDebug($"Parametro {i + 1} ({param.Name}): {paramValue}");
 
-                    LogHelper.LogDebug($"Parametro {i + 1} ({paramName}): {paramValue}");
-                    Console.WriteLine($"  Parametro {i + 1} ({paramName}): {paramValue}");
+                SetSingleParameter(reportDocument, param, paramValue, i);
+            }
+        }
 
-                    try
-                    {
-                        // Converti il valore al tipo appropriato se possibile
-                        if (i < parameters.Count)
-                        {
-                            object convertedValue = ParameterTypeConverter.ConvertParameterValue(paramValue, parameters[i].Type);
-                            reportDocument.SetParameterValue(paramName, convertedValue);
-                            LogHelper.LogDebug($"Valore convertito al tipo {parameters[i].Type}: {convertedValue}");
-                        }
-                        else
-                        {
-                            // Se non conosciamo il tipo, lasciamo che Crystal Reports gestisca la conversione
-                            reportDocument.SetParameterValue(paramName, paramValue);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        LogHelper.LogWarning($"Errore durante l'impostazione del parametro {paramName}: {ex.Message}");
-                        Console.WriteLine($"  ATTENZIONE: Problema con il parametro {paramName}: {ex.Message}");
+        /// <summary>
+        /// Imposta un singolo parametro con fallback multipli
+        /// </summary>
+        private static void SetSingleParameter(ReportDocument reportDocument, ReportParameter param, string value, int index)
+        {
+            // Tentativo 1: Conversione al tipo corretto
+            if (TrySetParameter(() =>
+            {
+                var convertedValue = ParameterTypeConverter.ConvertParameterValue(value, param.Type);
+                reportDocument.SetParameterValue(param.Name, convertedValue);
+                LogHelper.LogDebug($"Valore convertito al tipo {param.Type}: {convertedValue}");
+            }, $"Parametro {param.Name} impostato con conversione tipo"))
+            {
+                return;
+            }
 
-                        // Prova un approccio alternativo - passa come stringa
-                        try
-                        {
-                            LogHelper.LogDebug($"Tentativo di impostare il parametro {paramName} come stringa");
-                            reportDocument.SetParameterValue(paramName, paramValue);
-                        }
-                        catch (Exception innerEx)
-                        {
-                            LogHelper.LogWarning($"Anche il tentativo alternativo è fallito: {innerEx.Message}");
+            // Tentativo 2: Passa come stringa
+            if (TrySetParameter(() =>
+            {
+                LogHelper.LogDebug($"Tentativo di impostare il parametro {param.Name} come stringa");
+                reportDocument.SetParameterValue(param.Name, value);
+            }, $"Parametro {param.Name} impostato come stringa"))
+            {
+                return;
+            }
 
-                            // Ultimo tentativo - usa l'indice
-                            try
-                            {
-                                LogHelper.LogDebug($"Ultimo tentativo usando l'indice {i}");
-                                reportDocument.SetParameterValue(i, paramValue);
-                            }
-                            catch (Exception lastEx)
-                            {
-                                LogHelper.LogError($"Impossibile impostare il parametro {paramName} con nessun metodo: {lastEx.Message}");
-                            }
-                        }
-                    }
-                }
+            // Tentativo 3: Usa l'indice
+            if (!TrySetParameter(() =>
+            {
+                LogHelper.LogDebug($"Ultimo tentativo usando l'indice {index}");
+                reportDocument.SetParameterValue(index, value);
+            }, $"Parametro {param.Name} impostato usando indice"))
+            {
+                LogHelper.LogError($"Impossibile impostare il parametro {param.Name} con nessun metodo");
+                Console.WriteLine($"  ERRORE: Impossibile impostare il parametro {param.Name}");
+            }
+        }
+
+        /// <summary>
+        /// Tenta di eseguire un'azione e gestisce le eccezioni
+        /// </summary>
+        private static bool TrySetParameter(Action action, string successMessage)
+        {
+            try
+            {
+                action();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogHelper.LogDebug($"Tentativo fallito: {ex.Message}");
+                return false;
             }
         }
     }

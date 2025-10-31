@@ -28,8 +28,7 @@ namespace ProgressCrystalReport.Services
         /// </summary>
         public void ExecuteReport(ApplicationParameters appParams)
         {
-            LogHelper.LogInfo("Avvio del report in corso...");
-            Console.WriteLine("Avvio del report in corso...");
+            LogHelper.LogAndDisplay("Avvio del report in corso...");
 
             // Verifica i percorsi e i parametri
             ValidateParameters(appParams);
@@ -37,49 +36,38 @@ namespace ProgressCrystalReport.Services
             // Carica parametri dal file se specificato
             _parameterManager.LoadParametersFromFile(appParams);
 
-            // Crea l'istanza del report
-            ReportDocument reportDocument = new ReportDocument();
+            // Crea l'istanza del report con gestione automatica delle risorse
+            using ReportDocument reportDocument = new();
 
             try
             {
                 // Carica il file del report (.rpt)
-                LogHelper.LogInfo($"Caricamento del report: {appParams.ReportPath}");
-                Console.WriteLine($"Caricamento del report: {appParams.ReportPath}");
+                LogHelper.LogAndDisplay($"Caricamento del report: {appParams.ReportPath}");
                 reportDocument.Load(appParams.ReportPath);
 
                 // Configura la connessione ODBC
-                ConnectionInfo connectionInfo = CreateConnectionInfo(appParams);
+                var connectionInfo = CreateConnectionInfo(appParams);
 
                 // Configura i parametri
                 _parameterManager.SetReportParameters(reportDocument, appParams);
 
                 // Configura la connessione ODBC
-                LogHelper.LogInfo("Configurazione connessione ODBC...");
-                Console.WriteLine("Configurazione connessione ODBC...");
+                LogHelper.LogAndDisplay("Configurazione connessione ODBC...");
                 SetDBLogonForReport(connectionInfo, reportDocument);
 
                 // Aggiorna il report (recupera i dati)
-                LogHelper.LogInfo("Recupero dei dati...");
-                Console.WriteLine("Recupero dei dati...");
+                LogHelper.LogAndDisplay("Recupero dei dati...");
                 reportDocument.Refresh();
 
                 // Gestisci l'output
                 HandleOutput(reportDocument, appParams);
 
-                LogHelper.LogInfo("Report completato con successo");
-                Console.WriteLine("Operazione completata con successo.");
+                LogHelper.LogAndDisplay("Operazione completata con successo.");
             }
             catch (Exception ex)
             {
                 LogHelper.LogError($"Errore durante la generazione del report: {ex.Message}", ex);
                 throw;
-            }
-            finally
-            {
-                // Libera le risorse
-                LogHelper.LogDebug("Pulizia delle risorse del report");
-                reportDocument?.Close();
-                reportDocument?.Dispose();
             }
         }
 
@@ -105,16 +93,13 @@ namespace ProgressCrystalReport.Services
         /// <summary>
         /// Crea l'oggetto ConnectionInfo
         /// </summary>
-        private ConnectionInfo CreateConnectionInfo(ApplicationParameters appParams)
+        private static ConnectionInfo CreateConnectionInfo(ApplicationParameters appParams) => new()
         {
-            return new ConnectionInfo
-            {
-                ServerName = appParams.OdbcDsn,
-                DatabaseName = "", // Potrebbe non essere necessario con ODBC
-                UserID = appParams.Username,
-                Password = appParams.Password
-            };
-        }
+            ServerName = appParams.OdbcDsn,
+            DatabaseName = "", // Potrebbe non essere necessario con ODBC
+            UserID = appParams.Username ?? string.Empty,
+            Password = appParams.Password ?? string.Empty
+        };
 
         /// <summary>
         /// Imposta le credenziali per tutte le tabelle nel report
@@ -161,38 +146,48 @@ namespace ProgressCrystalReport.Services
         {
             if (string.IsNullOrEmpty(appParams.OutputPath))
             {
-                // Se non è stato specificato un percorso di output, esporta in PDF nella directory corrente
-                string defaultPath = FileHelper.GenerateDefaultOutputPath();
-                LogHelper.LogInfo($"Nessun percorso di output specificato. Esportazione in: {defaultPath}");
-                Console.WriteLine($"Nessun percorso di output specificato. Esportazione in: {defaultPath}");
-                _reportExporter.ExportReport(reportDocument, defaultPath, ExportFormatType.PortableDocFormat);
-
-                // Apri il PDF con l'applicazione predefinita
-                LogHelper.LogInfo("Apertura del PDF con l'applicazione predefinita");
-                Console.WriteLine("Apertura del file...");
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = defaultPath,
-                    UseShellExecute = true
-                });
+                ExportAndOpenDefaultOutput(reportDocument);
             }
             else
             {
-                // Se è stato specificato un percorso di output, esporta il report
-                LogHelper.LogInfo($"Esportazione del report in: {appParams.OutputPath}");
-                Console.WriteLine($"Esportazione del report in: {appParams.OutputPath}");
-
-                // Assicurati che la directory di output esista
-                FileHelper.EnsureDirectoryExists(appParams.OutputPath);
-
-                // Determina il formato di esportazione in base all'estensione del file
-                ExportFormatType formatType = _reportExporter.DetermineExportFormat(appParams.OutputPath);
-                LogHelper.LogDebug($"Formato di esportazione: {formatType}");
-                _reportExporter.ExportReport(reportDocument, appParams.OutputPath, formatType);
-
-                LogHelper.LogInfo($"Report esportato con successo in: {appParams.OutputPath}");
-                Console.WriteLine($"Report esportato con successo in: {appParams.OutputPath}");
+                ExportToSpecifiedPath(reportDocument, appParams.OutputPath);
             }
+        }
+
+        /// <summary>
+        /// Esporta in PDF predefinito e apre il file
+        /// </summary>
+        private void ExportAndOpenDefaultOutput(ReportDocument reportDocument)
+        {
+            var defaultPath = FileHelper.GenerateDefaultOutputPath();
+            LogHelper.LogAndDisplay($"Nessun percorso di output specificato. Esportazione in: {defaultPath}");
+            _reportExporter.ExportReport(reportDocument, defaultPath, ExportFormatType.PortableDocFormat);
+
+            // Apri il PDF con l'applicazione predefinita
+            LogHelper.LogAndDisplay("Apertura del file...");
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = defaultPath,
+                UseShellExecute = true
+            });
+        }
+
+        /// <summary>
+        /// Esporta nel percorso specificato
+        /// </summary>
+        private void ExportToSpecifiedPath(ReportDocument reportDocument, string outputPath)
+        {
+            LogHelper.LogAndDisplay($"Esportazione del report in: {outputPath}");
+
+            // Assicurati che la directory di output esista
+            FileHelper.EnsureDirectoryExists(outputPath);
+
+            // Determina il formato di esportazione in base all'estensione del file
+            var formatType = _reportExporter.DetermineExportFormat(outputPath);
+            LogHelper.LogDebug($"Formato di esportazione: {formatType}");
+            _reportExporter.ExportReport(reportDocument, outputPath, formatType);
+
+            LogHelper.LogAndDisplay($"Report esportato con successo in: {outputPath}");
         }
     }
 }

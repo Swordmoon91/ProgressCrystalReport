@@ -7,9 +7,9 @@ namespace ProgressCrystalReport
     /// <summary>
     /// Classe principale dell'applicazione
     /// </summary>
-    class Program
+    internal class Program
     {
-        static int Main(string[] args)
+        private static int Main(string[] args)
         {
             try
             {
@@ -18,8 +18,8 @@ namespace ProgressCrystalReport
                 LogHelper.LogInfo("=== ProgressCrystalReport avviato ===");
 
                 // Verifica se ci sono argomenti o se è stato richiesto l'aiuto
-                CommandLineParser parser = new();
-                if (args.Length == 0 || (args.Length == 1 && (args[0] == "-h" || args[0] == "--help")))
+                var parser = new CommandLineParser();
+                if (args.Length == 0 || (args.Length == 1 && args[0] is "-h" or "--help"))
                 {
                     parser.ShowHelp();
                     return 0;
@@ -27,9 +27,6 @@ namespace ProgressCrystalReport
 
                 // Visualizza intestazione
                 Console.WriteLine("=== LANCIATORE CRYSTAL REPORT ===");
-
-                // Inizializza i servizi
-                ReportExecutor executor = new ();
 
                 // Analizza i parametri della riga di comando
                 var applicationParameters = parser.Parse(args);
@@ -46,6 +43,7 @@ namespace ProgressCrystalReport
                 Console.WriteLine($"DSN ODBC: {applicationParameters.OdbcDsn}");
 
                 // Esegui il report
+                var executor = new ReportExecutor();
                 executor.ExecuteReport(applicationParameters);
 
                 return 0;
